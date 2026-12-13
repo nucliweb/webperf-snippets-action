@@ -40,11 +40,11 @@ jobs:
         with:
           persist-credentials: false
 
+      # The server can take more than a second to listen on a busy runner: curl retries until it answers
       - name: Serve the fixture pages
         run: |
           node test/fixtures/server.mjs 8080 &
-          sleep 1
-          curl -fsS http://127.0.0.1:8080/product > /dev/null
+          curl -fsS --retry 15 --retry-delay 1 --retry-connrefused http://127.0.0.1:8080/product > /dev/null
 
       - name: Measure with a budget the page cannot meet
         id: over
