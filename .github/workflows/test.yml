@@ -1,0 +1,111 @@
+name: Test
+
+on:
+  pull_request:
+  push:
+    branches:
+      - main
+  # The Action installs the latest 1.x of the CLI and the latest Playwright, which change without a change
+  # here, so it also runs every week
+  schedule:
+    - cron: "0 6 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  unit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - run: npm test
+
+  smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    # The comment step writes to the pull request of this repository
+    permissions:
+      contents: read
+      pull-requests: write
+
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Serve the fixture pages
+        run: |
+          node test/fixtures/server.mjs 8080 &
+          sleep 1
+          curl -fsS http://127.0.0.1:8080/product > /dev/null
+
+      - name: Measure with a budget the page cannot meet
+        id: over
+        uses: ./
+        with:
+          url: http://127.0.0.1:8080/product
+          budget-lcp: "0"
+          fail-on-budget: "false"
+
+      - name: Check the outputs of the failing run
+        env:
+          MARKDOWN: ${{ steps.over.outputs.markdown }}
+          EXIT_CODE: ${{ steps.over.outputs.exit-code }}
+          REPORT: ${{ steps.over.outputs.report }}
+          ERRORS: ${{ steps.over.outputs.errors }}
+        run: |
+          test "$EXIT_CODE" = "1"
+          printf '%s\n' "$MARKDOWN" | grep -q "## WebPerf Results"
+          node -e 'JSON.parse(require("fs").readFileSync(process.argv[1], "utf8"))' "$REPORT"
+          [[ "$ERRORS" =~ ^[0-9]+$ ]]
+
+      - name: Measure with budgets the page meets
+        id: within
+        uses: ./
+        with:
+          url: http://127.0.0.1:8080/product
+          budget-lcp: "60000"
+          budget-cls: "10"
+
+      - name: Check the outputs of the passing run
+        env:
+          EXIT_CODE: ${{ steps.within.outputs.exit-code }}
+        run: test "$EXIT_CODE" = "0"
+
+      # localhost serves the slow page, 127.0.0.1 the fast one: a preview against production
+      - name: Compare the slow page with the fast one
+        id: compare
+        uses: ./
+        with:
+          url: http://localhost:8080/product
+          baseline: http://127.0.0.1:8080
+          budget-lcp: ""
+          budget-cls: ""
+          fail-on-regression: "true"
+          fail-on-budget: "false"
+          comment: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository }}
+          comment-key: smoke test
+
+      - name: Check the verdict of the comparison
+        env:
+          MARKDOWN: ${{ steps.compare.outputs.markdown }}
+          EXIT_CODE: ${{ steps.compare.outputs.exit-code }}
+        run: |
+          test "$EXIT_CODE" = "1"
+          printf '%s\n' "$MARKDOWN" | sed -n 2p | grep -q '^\*\*❌ Regressed against http://127.0.0.1:8080/product: LCP'
+
+      - name: Check the comment, one for the pull request
+        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          count=$(gh api "repos/$GITHUB_REPOSITORY/issues/$PR/comments" --paginate --jq '[.[] | select(.body | startswith("<!-- webperf-snippets-action: smoke test -->"))] | length')
+          test "$count" = "1"
