@@ -5,6 +5,6 @@
   "description": "GitHub Action that runs the webperf-snippets CLI on a pull request",
   "license": "MIT",
   "scripts": {
-    "test": "node --test test/"
+    "test": "node --test \"test/*.test.mjs\""
   }
 }
