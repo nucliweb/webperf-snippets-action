@@ -119,7 +119,7 @@ The comparison informs by default. `fail-on-regression: true` fails the step whe
 
 ## Security
 
-The inputs reach the CLI as arguments, without a shell, and the report, which carries text of the measured page, goes to the outputs with a random delimiter and to the log between `stop-commands` markers, so no text in it can add outputs or run a workflow command.
+The inputs reach the CLI as arguments, without a shell, and the report, which carries text of the measured page, goes to the outputs with a random delimiter and to the log between `stop-commands` markers, so no text in it can add outputs or run a workflow command. The token that writes the comment is not passed to the process of the CLI, which loads the page.
 
 ## License
 
