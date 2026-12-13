@@ -1,0 +1,97 @@
+name: WebPerf Snippets
+description: Performance report on every pull request, with Core Web Vitals and audits compared with production, budgets and one comment
+author: Joan León
+branding:
+  icon: activity
+  color: blue
+
+inputs:
+  url:
+    description: URL to measure, such as the preview deploy of the pull request
+    required: true
+  workflow:
+    description: Workflow to run (core-web-vitals, loading, audit, interaction)
+    default: core-web-vitals
+  baseline:
+    description: The page to compare with, measured in the same run with alternating runs (a URL, such as production), or the --json output of an earlier run (a file). A URL that is only an origin, such as https://example.com, takes the path and query of url. Empty compares nothing.
+    default: ""
+  runs:
+    description: Runs of each page, reported by their median. "auto" is 5 with a baseline, the runs its statistics need, and 1 without one.
+    default: auto
+  max-runs:
+    description: With a baseline URL, the runs each page goes up to when a metric is inconclusive for the worse, at most 9. "auto" is 7 when runs is 5 or 6. Empty measures no more.
+    default: auto
+  fail-on-regression:
+    description: Exit with 1 when a metric regressed or an error is new against the baseline. "false" lets the comment inform without failing.
+    default: "false"
+  budget-lcp:
+    description: LCP budget in ms. The run fails if it is exceeded or LCP was not measured. "auto" is 2500 with the core-web-vitals workflow and no budget with the others, which do not measure LCP. Empty disables the check.
+    default: auto
+  budget-fcp:
+    description: FCP budget in ms, for the loading workflow. Empty disables the check.
+    default: ""
+  budget-ttfb:
+    description: TTFB budget in ms, for the loading and audit workflows. Empty disables the check.
+    default: ""
+  budget-cls:
+    description: CLS budget. "auto" is 0.1 with the core-web-vitals workflow and no budget with the others, which do not measure CLS. Empty disables the check.
+    default: auto
+  budget-inp:
+    description: INP budget in ms, for the interaction workflow with clicks or key presses. Empty disables the check.
+    default: ""
+  fail-on:
+    description: The issues of the snippets that make the CLI exit with 1, its --fail-on flag. "error" (the default of the CLI), "warning" for errors and warnings, or "never" to let only the budgets decide. Empty leaves the default of the CLI.
+    default: ""
+  fail-on-budget:
+    description: Fail the step when the CLI exits with an error (a budget exceeded, a snippet that errored, a regression with fail-on-regression). "false" to read the exit-code output and decide in a later step.
+    default: "true"
+  comment:
+    description: Post the report as a comment on the pull request, one per pull request and comment-key, updated on each run. Needs the pull-requests write permission.
+    default: "false"
+  comment-key:
+    description: Tells apart the comments of several runs of the Action on one pull request. Empty is the workflow and the path of url.
+    default: ""
+  github-token:
+    description: Token that posts the comment
+    default: ${{ github.token }}
+  cli-version:
+    description: Version of the webperf-snippets npm package to run. The default, 1, takes the latest 1.x, so a major version of the CLI cannot break this major version of the Action.
+    default: "1"
+
+outputs:
+  markdown:
+    description: The report as markdown
+    value: ${{ steps.run.outputs.markdown }}
+  exit-code:
+    description: Exit code of the CLI (0 passed; 1 a budget exceeded, a snippet that errored, or a regression with fail-on-regression; 2 a usage error)
+    value: ${{ steps.run.outputs.exit-code }}
+  report:
+    description: Path of the JSON report of the CLI, for a later step or an agent
+    value: ${{ steps.run.outputs.report }}
+  errors:
+    description: Number of issues of severity error
+    value: ${{ steps.run.outputs.errors }}
+  warnings:
+    description: Number of issues of severity warning
+    value: ${{ steps.run.outputs.warnings }}
+
+runs:
+  using: composite
+  steps:
+    - name: Install webperf-snippets and Playwright
+      shell: bash
+      env:
+        WEBPERF_CLI_VERSION: ${{ inputs.cli-version }}
+      run: npm install --no-save --no-audit --no-fund --prefix "$RUNNER_TEMP/webperf-snippets" "webperf-snippets@$WEBPERF_CLI_VERSION" playwright
+
+    - name: Install Chromium
+      shell: bash
+      run: '"$RUNNER_TEMP/webperf-snippets/node_modules/.bin/playwright" install --with-deps chromium'
+
+    - name: Measure
+      id: run
+      shell: bash
+      env:
+        WEBPERF_INPUTS: ${{ toJSON(inputs) }}
+        WEBPERF_CLI_DIR: ${{ runner.temp }}/webperf-snippets/node_modules/webperf-snippets
+      run: node "$GITHUB_ACTION_PATH/src/main.mjs"
