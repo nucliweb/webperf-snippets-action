@@ -29,7 +29,10 @@ try {
   process.exit(2);
 }
 
-const run = spawnSync(process.execPath, [join(cliDir, "src/bin.js"), ...args], { stdio: ["ignore", "pipe", "inherit"], maxBuffer: 256 * 1024 * 1024 });
+// The inputs carry the token that writes the comment. The CLI gets them as arguments, the ones it needs,
+// and not the variable: the token never reaches its process or the Chromium it launches
+const { WEBPERF_INPUTS: _inputs, ...cliEnv } = env;
+const run = spawnSync(process.execPath, [join(cliDir, "src/bin.js"), ...args], { stdio: ["ignore", "pipe", "inherit"], maxBuffer: 256 * 1024 * 1024, env: cliEnv });
 const code = run.status ?? 1;
 const stdout = run.stdout?.toString() ?? "";
 writeFileSync(reportPath, stdout);

@@ -10,3 +10,6 @@ All notable changes to the WebPerf Snippets Action. Format based on [Keep a Chan
 - `comment`: one comment per pull request and `comment-key`, created or updated, with the verdict of the comparison at the top and the report folded below. The pull request comes from the event of a pull request, or from the commit of a `deployment_status` or `push`. Mentions and references in the text of the page are neutralized.
 - Outputs `report` (the path of the JSON report), `errors` and `warnings`, besides `markdown` and `exit-code`.
 - `cli-version` defaults to `1`, the latest 1.x of the CLI.
+
+### Security
+- The token that writes the comment stays in the process of the Action: the CLI and the Chromium it launches do not get it in their environment.
