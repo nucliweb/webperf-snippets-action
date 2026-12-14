@@ -4,6 +4,10 @@ All notable changes to the WebPerf Snippets Action. Format based on [Keep a Chan
 
 ## [Unreleased]
 
+## [1.0.0] - 2026-12-13
+
+The Action in its own repository, with the report on the pull request: it measures a preview deploy against production in the same run and keeps one comment that says at the top whether the page got slower.
+
 ### Added
 - Runs the `webperf-snippets` CLI on a URL with a workflow, budgets and `fail-on`, the inputs of the Action that lived in the repository of the CLI.
 - `baseline`: compares the page with another one measured in the same run, such as production, or with the JSON of an earlier run. An origin alone takes the path and query of `url`. With a baseline, 5 runs a side, up to 7 for a metric inconclusive for the worse, and `fail-on-regression`.
